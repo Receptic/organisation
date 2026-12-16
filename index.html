@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Haller Organisation</title>
+<script src="haller-ui/haller-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.10.0/lib/msal-browser.min.js"></script>
 <script>if(!window.msal){document.write('<script src="https://alcdn.msauth.net/browser/3.10.0/js/msal-browser.min.js"><\/script>');}</script>
 <script src="config.js"></script>
 <script src="seed.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
+
 <style>
 /* Layout: sticky header with tabs; views are work surfaces (board / tree / outline / table / ladder); a right-hand drawer edits one record at a time. */
 :root{
@@ -251,12 +252,13 @@ legend{font-family:var(--display);font-size:12px;font-weight:600;color:var(--mut
 .confirm{margin-top:8px;padding:10px;border:1px solid var(--danger);border-radius:8px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media (prefers-reduced-motion:no-preference){.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}}
 </style>
+<link rel="stylesheet" href="haller-ui/organisation.css">
 </head>
 <body>
 <header class="top">
   <div class="top-row">
     <div class="brand">
-      <div class="mark"><small>elektro</small><span>a.haller</span></div>
+      <a class="org-link" aria-label="Zum digitalen Arbeitsplatz" href="https://time-elektro-haller.netlify.app/arbeitsplatz"><img class="org-positive" src="haller-ui/Haller-Logo-STD-4C.png" alt="Elektro A. Haller"><img class="org-negative" src="haller-ui/Haller-Logo-weiss.png" alt="Elektro A. Haller"></a>
       <h1>Organisation</h1>
     </div>
     <nav class="tabs" role="tablist" id="tabs">
@@ -268,6 +270,7 @@ legend{font-family:var(--display);font-size:12px;font-weight:600;color:var(--mut
       <button class="tab" role="tab" data-view="eval" aria-selected="false">Auswertung</button>
     </nav>
     <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Nicht angemeldet</span><button class="btn sm primary" id="loginBtnTop">Anmelden</button><button class="btn sm" id="logoutBtn" hidden>Abmelden</button></div>
+    <div data-haller-switch></div>
   </div>
 </header>
 
