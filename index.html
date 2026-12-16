@@ -1111,6 +1111,23 @@ async function runMigration(log){
 }
 
 // ---------- SharePoint-Datenschicht (Microsoft Graph) ----------
+const inZentrale = parent!==window && new URLSearchParams(location.search).get("zentrale")==="1";
+let trustedCenter=false;
+if(inZentrale){
+  $("#loginBtn").disabled=$("#loginBtnTop").disabled=true;
+  const target="https://time-elektro-haller.netlify.app";
+  window.addEventListener("message",e=>{
+    if(e.origin!==target||e.source!==parent||e.data?.type!=="haller:theme"||!window.HallerTheme?.valid(e.data.mode))return;
+    if(!trustedCenter){
+      trustedCenter=true;
+      $("#loginBtn").disabled=$("#loginBtnTop").disabled=false;
+      document.querySelectorAll(".top .brand,.top [data-haller-switch],#loginBtnTop").forEach(el=>el.style.setProperty("display","none","important"));
+      $("#loginBox p").textContent="Für dein Organigramm mit dem Firmenkonto anmelden. Microsoft öffnet dafür ein eigenes Anmeldefenster.";
+    }
+    HallerTheme.apply(e.data.mode);
+  });
+  parent.postMessage({type:"haller:org-ready"},target);
+}
 const GRAPH="https://graph.microsoft.com/v1.0";
 const SCOPES=["Sites.Manage.All","User.Read"];
 const READABLE={
@@ -1131,17 +1148,35 @@ const SP={
   msal:null, account:null, siteId:null, listIds:{}, items:{}, timer:null,
   async init(){
     if (!CFG.clientId || CFG.clientId.startsWith("HIER-")) throw new Error("config.js: Client-ID fehlt.");
-    this.msal=new msal.PublicClientApplication({auth:{clientId:CFG.clientId, authority:"https://login.microsoftonline.com/"+(CFG.tenantId||"organizations"), redirectUri:location.origin+location.pathname}, cache:{cacheLocation:"localStorage"}});
+    this.msal=new msal.PublicClientApplication({auth:{clientId:CFG.clientId, authority:"https://login.microsoftonline.com/"+(CFG.tenantId||"organizations"), redirectUri:location.origin+location.pathname}, cache:{cacheLocation:inZentrale?"memoryStorage":"localStorage"}});
     await this.msal.initialize();
+    if(inZentrale)return false;
     const res=await this.msal.handleRedirectPromise().catch(e=>{ $("#loginErr").textContent=e.message; return null; });
     this.account=(res&&res.account) || this.msal.getAllAccounts()[0] || null;
     return !!this.account;
   },
-  login(){ this.msal.loginRedirect({scopes:SCOPES}); },
-  logout(){ this.msal.logoutRedirect({account:this.account}); },
+  async login(){
+    if(!inZentrale)return this.msal.loginRedirect({scopes:SCOPES});
+    if(!trustedCenter)throw new Error("Bitte das Organigramm aus der Haller Zentrale öffnen.");
+    const result=await this.msal.loginPopup({scopes:SCOPES,prompt:"select_account"});
+    this.account=result.account;
+    await startOrganisation();
+  },
+  async logout(){
+    if(!inZentrale)return this.msal.logoutRedirect({account:this.account});
+    try{await this.msal.logoutPopup({account:this.account});}finally{location.reload();}
+  },
   async token(){
     try { return (await this.msal.acquireTokenSilent({scopes:SCOPES, account:this.account})).accessToken; }
-    catch(e){ await this.msal.acquireTokenRedirect({scopes:SCOPES, account:this.account}); }
+    catch(e){
+      if(inZentrale){
+        if(!trustedCenter||!this.account)throw new Error("Bitte erneut anmelden.");
+        const next=await this.msal.acquireTokenPopup({scopes:SCOPES,account:this.account});
+        if(next.account.homeAccountId!==this.account.homeAccountId)throw new Error("Bitte mit demselben Konto anmelden.");
+        return next.accessToken;
+      }
+      await this.msal.acquireTokenRedirect({scopes:SCOPES, account:this.account});
+    }
   },
   async call(method, url, body){
     const t=await this.token();
@@ -1234,7 +1269,7 @@ async function loginNow(){
   try{
     if (!window.msal) throw new Error("Die Microsoft-Anmeldebibliothek wurde nicht geladen. Werbeblocker für diese Seite ausschalten und mit Strg+F5 neu laden.");
     if (!SP.msal){ const ok=await SP.init(); if(ok){ location.reload(); return; } }
-    SP.login();
+    await SP.login();
   }catch(e){ $("#loginErr").textContent="Anmeldung nicht möglich: "+(e.message||e); }
 }
 $("#loginBtn").addEventListener("click", loginNow);
@@ -1249,6 +1284,9 @@ render(); setStatus();
     ok=await SP.init();
   } catch(e){ console.error(e); $("#loginErr").textContent="Fehler beim Start: "+(e.message||e); return; }
   if (!ok) return;
+  await startOrganisation();
+})();
+async function startOrganisation(){
   S.user=SP.account.name || SP.account.username; $("#logoutBtn").hidden=false; $("#loginBtnTop").hidden=true; $("#loginBox").hidden=true; setStatus();
   let ready=false;
   try { ready=await SP.connect(); }
@@ -1272,7 +1310,7 @@ render(); setStatus();
   }
   render();
   SP.scheduleRefresh((CFG.refreshSeconds||20)*1000);
-})();
+}
 })();
 </script>
 </body>
